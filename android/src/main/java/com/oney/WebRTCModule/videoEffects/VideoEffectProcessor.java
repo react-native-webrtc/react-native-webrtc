@@ -3,6 +3,7 @@ package com.oney.WebRTCModule.videoEffects;
 import android.util.Log;
 
 import org.webrtc.SurfaceTextureHelper;
+import org.webrtc.ThreadUtils;
 import org.webrtc.VideoFrame;
 import org.webrtc.VideoProcessor;
 import org.webrtc.VideoSink;
@@ -62,15 +63,18 @@ public class VideoEffectProcessor implements VideoProcessor {
     }
 
     /**
-     * Releases the frame processors. Call it only after the video source stops sending frames here.
+     * Releases the frame processors on the capture thread, where their GL context is current.
+     * Call it only after the video source stops sending frames here.
      */
     public void release() {
-        for (VideoFrameProcessor processor : this.videoFrameProcessors) {
-            try {
-                processor.release();
-            } catch (RuntimeException e) {
-                Log.e(TAG, "Failed to release a video frame processor", e);
+        ThreadUtils.invokeAtFrontUninterruptibly(textureHelper.getHandler(), () -> {
+            for (VideoFrameProcessor processor : this.videoFrameProcessors) {
+                try {
+                    processor.release();
+                } catch (Throwable t) {
+                    Log.e(TAG, "Failed to release video frame processor " + processor.getClass().getName(), t);
+                }
             }
-        }
+        });
     }
 }

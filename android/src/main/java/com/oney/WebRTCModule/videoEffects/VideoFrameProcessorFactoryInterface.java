@@ -5,8 +5,8 @@ package com.oney.WebRTCModule.videoEffects;
  */
 public interface VideoFrameProcessorFactoryInterface {
     /**
-     * Dynamically allocates a VideoFrameProcessor instance and returns a pointer to it.
-     * The caller takes ownership of the object.
+     * Returns a new VideoFrameProcessor on each call, not a shared one.
+     * The caller takes ownership and calls release() on it when the chain is replaced.
      */
     public VideoFrameProcessor build();
 }

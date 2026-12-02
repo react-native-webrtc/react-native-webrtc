@@ -593,10 +593,12 @@ class GetUserMediaImpl {
             // gets no more frames after it returns.
             ((VideoSource) mediaSource).setVideoProcessor(newVideoEffectProcessor);
 
-            if (videoEffectProcessor != null) {
-                videoEffectProcessor.release();
-            }
+            VideoEffectProcessor previousVideoEffectProcessor = videoEffectProcessor;
             videoEffectProcessor = newVideoEffectProcessor;
+
+            if (previousVideoEffectProcessor != null) {
+                previousVideoEffectProcessor.release();
+            }
         }
 
         public void dispose() {
