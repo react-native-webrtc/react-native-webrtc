@@ -16,4 +16,10 @@ public interface VideoFrameProcessor {
      * @return processed videoframe which will rendered
      */
     public VideoFrame process(VideoFrame frame, SurfaceTextureHelper textureHelper);
+
+    /**
+     * Called after the last frame, when the effects of the track change or the track is disposed.
+     * Override it to free the resources of the processor. Called on the WebRTCModule executor thread.
+     */
+    default void release() {}
 }
