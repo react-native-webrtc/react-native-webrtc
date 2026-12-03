@@ -510,8 +510,8 @@ class GetUserMediaImpl {
         TrackPrivate track = tracks.get(trackId);
 
         if (track != null && track.videoCaptureController instanceof CameraCaptureController) {
-            VideoSource videoSource = (VideoSource) track.mediaSource;
             SurfaceTextureHelper surfaceTextureHelper = track.surfaceTextureHelper;
+            VideoEffectProcessor videoEffectProcessor = null;
 
             if (names != null) {
                 List<VideoFrameProcessor> processors =
@@ -529,12 +529,10 @@ class GetUserMediaImpl {
                                 .filter(Objects::nonNull)
                                 .collect(Collectors.toList());
 
-                VideoEffectProcessor videoEffectProcessor = new VideoEffectProcessor(processors, surfaceTextureHelper);
-                videoSource.setVideoProcessor(videoEffectProcessor);
-
-            } else {
-                videoSource.setVideoProcessor(null);
+                videoEffectProcessor = new VideoEffectProcessor(processors, surfaceTextureHelper);
             }
+
+            track.setVideoEffectProcessor(videoEffectProcessor);
         }
     }
 
@@ -557,6 +555,11 @@ class GetUserMediaImpl {
         public final AbstractVideoCaptureController videoCaptureController;
 
         private final SurfaceTextureHelper surfaceTextureHelper;
+
+        /**
+         * The processor chain that the video source uses, if any. Used only on the executor thread.
+         */
+        private VideoEffectProcessor videoEffectProcessor;
 
         /**
          * Whether this object has been disposed or not.
@@ -582,12 +585,32 @@ class GetUserMediaImpl {
             this.disposed = false;
         }
 
+        /**
+         * Sets the processor chain of the video source and releases the previous one.
+         */
+        public void setVideoEffectProcessor(VideoEffectProcessor newVideoEffectProcessor) {
+            // setVideoProcessor() holds the lock that frame delivery takes, so the previous chain
+            // gets no more frames after it returns.
+            ((VideoSource) mediaSource).setVideoProcessor(newVideoEffectProcessor);
+
+            VideoEffectProcessor previousVideoEffectProcessor = videoEffectProcessor;
+            videoEffectProcessor = newVideoEffectProcessor;
+
+            if (previousVideoEffectProcessor != null) {
+                previousVideoEffectProcessor.release();
+            }
+        }
+
         public void dispose() {
             if (!disposed) {
                 if (videoCaptureController != null) {
                     if (videoCaptureController.stopCapture()) {
                         videoCaptureController.dispose();
                     }
+                }
+
+                if (videoEffectProcessor != null) {
+                    setVideoEffectProcessor(null);
                 }
 
                 /*

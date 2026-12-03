@@ -16,4 +16,10 @@ public interface VideoFrameProcessor {
      * @return processed videoframe which will rendered
      */
     public VideoFrame process(VideoFrame frame, SurfaceTextureHelper textureHelper);
+
+    /**
+     * Called once after the last process() call, on the same thread, when the effects of the track
+     * change or the track is disposed. Frames already returned can still be in use downstream.
+     */
+    default void release() {}
 }
