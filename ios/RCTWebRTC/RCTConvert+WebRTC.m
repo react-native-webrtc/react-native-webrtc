@@ -210,6 +210,9 @@
         if (json[@"ordered"]) {
             init.isOrdered = [RCTConvert BOOL:json[@"ordered"]];
         }
+        if (json[@"maxPacketLifeTime"]) {
+            init.maxPacketLifeTime = [RCTConvert int:json[@"maxPacketLifeTime"]];
+        }
         if (json[@"maxRetransmits"]) {
             init.maxRetransmits = [RCTConvert int:json[@"maxRetransmits"]];
         }

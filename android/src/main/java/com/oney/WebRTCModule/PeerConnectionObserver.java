@@ -151,7 +151,10 @@ class PeerConnectionObserver implements PeerConnection.Observer {
             if (config.hasKey("ordered")) {
                 init.ordered = config.getBoolean("ordered");
             }
-            if (config.hasKey("maxRetransmitTime")) {
+            if (config.hasKey("maxPacketLifeTime")) {
+                init.maxRetransmitTimeMs = config.getInt("maxPacketLifeTime");
+            } else if (config.hasKey("maxRetransmitTime")) {
+                // Legacy, non-standard name.
                 init.maxRetransmitTimeMs = config.getInt("maxRetransmitTime");
             }
             if (config.hasKey("maxRetransmits")) {
