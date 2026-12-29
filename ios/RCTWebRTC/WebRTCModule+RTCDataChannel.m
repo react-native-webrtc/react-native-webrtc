@@ -144,11 +144,12 @@ RCT_EXPORT_METHOD(dataChannelSend : (nonnull NSNumber *)peerConnectionId reactTa
     [self sendEventWithName:kEventDataChannelReceiveMessage body:event];
 }
 
-- (void)dataChannel:(DataChannelWrapper *)dcw didChangeBufferedAmount:(uint64_t)amount {
+- (void)dataChannel:(DataChannelWrapper *)dcw didChangeBufferedAmount:(uint64_t)sentDataSize {
+    // The argument is the number of bytes which were just sent, not what is left in the buffer.
     NSDictionary *event = @{
         @"reactTag" : dcw.reactTag,
         @"peerConnectionId" : dcw.pcId,
-        @"bufferedAmount" : [NSNumber numberWithUnsignedLongLong:amount]
+        @"bufferedAmount" : [NSNumber numberWithUnsignedLongLong:dcw.channel.bufferedAmount]
     };
     [self sendEventWithName:kEventDataChannelDidChangeBufferedAmount body:event];
 }
