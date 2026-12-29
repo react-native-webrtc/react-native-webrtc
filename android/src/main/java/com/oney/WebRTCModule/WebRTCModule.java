@@ -680,7 +680,18 @@ public class WebRTCModule extends ReactContextBaseJavaModule {
                 }
 
                 MediaStreamTrack track = getLocalTrack(trackId);
-                sender.setTrack(track, false);
+                if (trackId != null && track == null) {
+                    Log.w(TAG, "senderReplaceTrack() couldn't find track " + trackId);
+                    promise.reject(new Exception("Could not get track"));
+                    return;
+                }
+
+                // Fails when the kind of the track doesn't match, for example.
+                if (!sender.setTrack(track, false)) {
+                    Log.w(TAG, "senderReplaceTrack() could not set track " + trackId);
+                    promise.reject(new Exception("Could not replace track"));
+                    return;
+                }
                 promise.resolve(true);
             } catch (Exception e) {
                 Log.d(TAG, "senderReplaceTrack(): " + e.getMessage());
