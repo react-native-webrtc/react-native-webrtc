@@ -2,6 +2,7 @@ package com.oney.WebRTCModule;
 
 import android.util.Log;
 
+import org.json.JSONObject;
 import org.webrtc.PeerConnection;
 import org.webrtc.RTCStats;
 import org.webrtc.RTCStatsReport;
@@ -34,19 +35,18 @@ public class StringUtils {
                 builder.append(",");
             }
 
-            builder.append("[\"").append(key).append("\",{");
+            builder.append("[").append(JSONObject.quote(key)).append(",{");
 
             RTCStats stats = statsMap.get(key);
             builder.append("\"timestamp\":")
                     .append(stats.getTimestampUs() / 1000.0)
-                    .append(",\"type\":\"")
-                    .append(stats.getType())
-                    .append("\",\"id\":\"")
-                    .append(stats.getId())
-                    .append("\"");
+                    .append(",\"type\":")
+                    .append(JSONObject.quote(stats.getType()))
+                    .append(",\"id\":")
+                    .append(JSONObject.quote(stats.getId()));
 
             for (Map.Entry<String, Object> entry : stats.getMembers().entrySet()) {
-                builder.append(",").append("\"").append(entry.getKey()).append("\":");
+                builder.append(",").append(JSONObject.quote(entry.getKey())).append(":");
                 appendValue(builder, entry.getValue());
             }
 
@@ -85,7 +85,7 @@ public class StringUtils {
                     } else {
                         builder.append(",");
                     }
-                    builder.append("\"").append(entry.getKey()).append("\":");
+                    builder.append(JSONObject.quote(entry.getKey())).append(":");
                     appendValue(builder, entry.getValue());
                 }
                 builder.append("}");
@@ -93,7 +93,11 @@ public class StringUtils {
                 Log.e(TAG, "Error parsing stats value " + value);
             }
         } else if (value instanceof String) {
-            builder.append("\"").append(value).append("\"");
+            // Strings such as data channel labels or codec parameters are chosen by the remote peer.
+            builder.append(JSONObject.quote((String) value));
+        } else if (value instanceof Double && (((Double) value).isNaN() || ((Double) value).isInfinite())) {
+            // Not representable in JSON.
+            builder.append("null");
         } else {
             builder.append(value);
         }
