@@ -840,10 +840,12 @@ export default class RTCPeerConnection extends EventTarget<RTCPeerConnectionEven
                         stream._tracks.splice(trackIdx, 1);
 
                         stream.dispatchEvent(new MediaStreamTrackEvent('removetrack', { track }));
-
-                        // Dispatch a mute event for the track.
-                        track._setMutedInternal(true);
                     }
+                }
+
+                // Dispatch a mute event for the track.
+                if (!track.muted) {
+                    track._setMutedInternal(true);
                 }
             }
         });
