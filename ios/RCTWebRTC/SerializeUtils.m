@@ -88,6 +88,11 @@
 + (NSNumber *_Nullable)parseDegradationPreference:(NSString *_Nonnull)name {
     NSUInteger index = [[self degradationPreferenceNames] indexOfObject:[name uppercaseString]];
 
+    if ([[name uppercaseString] isEqualToString:@"MAINTAIN_FRAMERATE_AND_RESOLUTION"]) {
+        // The current name of RTCDegradationPreferenceDisabled in libwebrtc.
+        return @(RTCDegradationPreferenceDisabled);
+    }
+
     return index == NSNotFound ? nil : @(index);
 }
 
