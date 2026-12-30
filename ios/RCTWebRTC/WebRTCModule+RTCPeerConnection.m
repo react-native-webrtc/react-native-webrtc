@@ -589,24 +589,22 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(peerConnectionRemoveTrack : (nonnull NSNu
             [s appendString:@","];
         }
 
-        [s appendString:@"[\""];
-        [s appendString:key];
-        [s appendString:@"\",{"];
+        [s appendString:@"["];
+        [self appendQuoted:key toString:s];
+        [s appendString:@",{"];
 
         RTCStatistics *statistics = report.statistics[key];
         [s appendString:@"\"timestamp\":"];
         [s appendFormat:@"%f", statistics.timestamp_us / 1000.0];
-        [s appendString:@",\"type\":\""];
-        [s appendString:statistics.type];
-        [s appendString:@"\",\"id\":\""];
-        [s appendString:statistics.id];
-        [s appendString:@"\""];
+        [s appendString:@",\"type\":"];
+        [self appendQuoted:statistics.type toString:s];
+        [s appendString:@",\"id\":"];
+        [self appendQuoted:statistics.id toString:s];
 
         for (id key in statistics.values) {
             [s appendString:@","];
-            [s appendString:@"\""];
-            [s appendString:key];
-            [s appendString:@"\":"];
+            [self appendQuoted:key toString:s];
+            [s appendString:@":"];
             NSObject *statisticsValue = [statistics.values objectForKey:key];
             [self appendValue:statisticsValue toString:s];
         }
@@ -617,6 +615,19 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(peerConnectionRemoveTrack : (nonnull NSNu
     [s appendString:@"]"];
 
     return s;
+}
+
+/*
+ * Appends the given value as a JSON string. Strings such as data channel labels or
+ * codec parameters are chosen by the remote peer, so they have to be escaped.
+ */
+- (void)appendQuoted:(NSObject *)value toString:(NSMutableString *)s {
+    NSString *string = [NSString stringWithFormat:@"%@", value];
+    NSData *jsonData = [NSJSONSerialization dataWithJSONObject:@[ string ] options:0 error:nil];
+    NSString *json = jsonData ? [[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding] : nil;
+
+    // Strip the brackets of the array, older iOS versions can only serialize arrays and dictionaries.
+    [s appendString:json ? [json substringWithRange:NSMakeRange(1, json.length - 2)] : @"\"\""];
 }
 
 - (void)appendValue:(NSObject *)statisticsValue toString:(NSMutableString *)s {
@@ -630,30 +641,30 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(peerConnectionRemoveTrack : (nonnull NSNu
                 [s appendString:@","];
             }
 
-            [s appendString:@"\""];
-            [s appendString:[NSString stringWithFormat:@"%@", element]];
-            [s appendString:@"\""];
+            [self appendQuoted:element toString:s];
         }
 
         [s appendString:@"]"];
     } else if ([statisticsValue isKindOfClass:[NSDictionary class]]) {
-        NSError *error;
-        NSData *jsonData = [NSJSONSerialization dataWithJSONObject:statisticsValue options:0 error:&error];
+        NSData *jsonData = nil;
+
+        // Serializing an invalid object throws.
+        if ([NSJSONSerialization isValidJSONObject:statisticsValue]) {
+            jsonData = [NSJSONSerialization dataWithJSONObject:statisticsValue options:0 error:nil];
+        }
 
         if (!jsonData) {
-            [s appendString:@"\""];
-            [s appendString:[NSString stringWithFormat:@"%@", statisticsValue]];
-            [s appendString:@"\""];
+            [self appendQuoted:statisticsValue toString:s];
         } else {
             NSString *jsonString = [[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding];
             [s appendString:jsonString];
         }
     } else if ([statisticsValue isKindOfClass:[NSNumber class]]) {
-        [s appendString:[NSString stringWithFormat:@"%@", statisticsValue]];
+        // NaN and infinity are not representable in JSON.
+        BOOL finite = isfinite([(NSNumber *)statisticsValue doubleValue]);
+        [s appendString:finite ? [NSString stringWithFormat:@"%@", statisticsValue] : @"null"];
     } else {
-        [s appendString:@"\""];
-        [s appendString:[NSString stringWithFormat:@"%@", statisticsValue]];
-        [s appendString:@"\""];
+        [self appendQuoted:statisticsValue toString:s];
     }
 }
 
@@ -822,12 +833,13 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(peerConnectionRemoveTrack : (nonnull NSNu
         NSDictionary *dataChannelInfo = @{
             @"peerConnectionId" : peerConnection.reactTag,
             @"reactTag" : reactTag,
-            @"label" : dataChannel.label,
+            // These are nil when the remote peer sent invalid UTF-8.
+            @"label" : dataChannel.label ?: @"",
             @"id" : @(dataChannel.channelId),
             @"ordered" : @(dataChannel.isOrdered),
             @"maxPacketLifeTime" : @(dataChannel.maxPacketLifeTime),
             @"maxRetransmits" : @(dataChannel.maxRetransmits),
-            @"protocol" : dataChannel.protocol,
+            @"protocol" : dataChannel.protocol ?: @"",
             @"negotiated" : @(dataChannel.isNegotiated),
             @"readyState" : [self stringForDataChannelState:dataChannel.readyState]
         };

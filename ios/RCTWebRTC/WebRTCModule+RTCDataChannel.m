@@ -43,12 +43,12 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(createDataChannel : (nonnull NSNumber *)p
         channelInfo = @{
             @"peerConnectionId" : peerConnectionId,
             @"reactTag" : reactTag,
-            @"label" : dataChannel.label,
+            @"label" : dataChannel.label ?: @"",
             @"id" : @(dataChannel.channelId),
             @"ordered" : @(dataChannel.isOrdered),
             @"maxPacketLifeTime" : @(dataChannel.maxPacketLifeTime),
             @"maxRetransmits" : @(dataChannel.maxRetransmits),
-            @"protocol" : dataChannel.protocol,
+            @"protocol" : dataChannel.protocol ?: @"",
             @"negotiated" : @(dataChannel.isNegotiated),
             @"readyState" : [self stringForDataChannelState:dataChannel.readyState]
         };
