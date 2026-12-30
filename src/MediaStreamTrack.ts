@@ -212,7 +212,7 @@ export default class MediaStreamTrack extends EventTarget<MediaStreamTrackEventM
 
         // Preserve current facing mode when user doesn't specify one
         if (constraints && !constraints?.facingMode && this._settings?.facingMode) {
-            constraints.facingMode = this._settings.facingMode;
+            constraints = { ...constraints, facingMode: this._settings.facingMode };
         }
 
         const normalized = normalizeConstraints({ video: constraints ?? true });
