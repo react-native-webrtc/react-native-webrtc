@@ -131,7 +131,7 @@ localMediaStream.getTracks().forEach(
 Now would be a good time to officially announce the incoming call to other call participant.  
 Using your signalling server you will need to trigger a call start event.  
 
-Wether you trigger the event via Notifications or Web Sockets, the purpose of the event is to ensure that the call participant runs the code above ^ they will then be prepared to start the handshake process.  
+Whether you trigger the event via Notifications or Web Sockets, the purpose of the event is to ensure that the call participant runs the code above ^ they will then be prepared to start the handshake process.  
 
 We can't give any sample code for the signalling stages.  
 But do intend to provide an example app along with signalling app in the near future.  
@@ -194,7 +194,7 @@ function processCandidates() {
 Now that you've received an offer we can create the compatible answer.  
 Set the offer as the remote description, create an answer and set the local description as your answer.  
 
-You can now process any candidates if any got caught inbetween the handshake process.  
+You can now process any candidates if any got caught in between the handshake process.  
 Lastly you need to send the answer back to the caller who gave the offer.  
 
 ```javascript

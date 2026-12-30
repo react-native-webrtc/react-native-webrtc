@@ -198,7 +198,7 @@ localMediaStream.getTracks().forEach(
 ## Creating a Data Channel
 
 Usually the call initialiser would create the data channel but it can be done on both sides.  
-The negotiation needed event will be triggered on the peer connection afterwords.  
+The negotiation needed event will be triggered on the peer connection afterwards.  
 
 ```javascript
 let datachannel = peerConnection.createDataChannel( 'my_channel' );
