@@ -395,7 +395,7 @@ export default class RTCPeerConnection extends EventTarget<RTCPeerConnectionEven
             this.localDescription = null;
         }
 
-        this._updateTransceivers(transceiversInfo, /* removeStopped */ desc?.type === 'answer');
+        this._updateTransceivers(transceiversInfo, /* removeStopped */ (desc ?? sdpInfo).type === 'answer');
 
         log.debug(`${this._pcId} setLocalDescription OK`);
     }
