@@ -684,7 +684,11 @@ export default class RTCPeerConnection extends EventTarget<RTCPeerConnectionEven
             .getTransceivers()
             .filter(t => t.sender.id === existingSender.id);
 
-        existingTransceiver._direction = existingTransceiver.direction === 'sendrecv' ? 'recvonly' : 'inactive';
+        if (existingTransceiver.direction === 'sendrecv') {
+            existingTransceiver._direction = 'recvonly';
+        } else if (existingTransceiver.direction === 'sendonly') {
+            existingTransceiver._direction = 'inactive';
+        }
     }
 
     async getStats(selector?: MediaStreamTrack) {
