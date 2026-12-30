@@ -79,15 +79,58 @@ type RTCPeerConnectionEventMap = {
 let nextPeerConnectionId = 0;
 
 /**
+ * Returns a copy of the given configuration with sanitized ICE servers. The
+ * object passed by the caller is left untouched, so it can be used again.
+ */
+function normalizeConfiguration(configuration: RTCConfiguration | undefined): RTCConfiguration | undefined {
+    if (!configuration) {
+        return configuration;
+    }
+
+    const iceServers: RTCIceServer[] = [];
+
+    for (const { url, urls, ...server } of configuration.iceServers ?? []) {
+        const serverUrls = url || urls;
+
+        // Filter out bogus servers.
+        if (!serverUrls) {
+            continue;
+        }
+
+        iceServers.push({
+            ...server,
+
+            // Native WebRTC does case sensitive parsing.
+            urls: (Array.isArray(serverUrls) ? serverUrls : [ serverUrls ]).map(u => u.toLowerCase())
+        });
+    }
+
+    return { ...configuration, iceServers };
+}
+
+/**
+ * Native code looks certificates up by id.
+ */
+function toNativeConfiguration(configuration: RTCConfiguration | undefined) {
+    if (!configuration?.certificates) {
+        return configuration;
+    }
+
+    return {
+        ...configuration,
+        certificates: configuration.certificates.map(cert => {
+            return { certificateId: cert._id };
+        })
+    };
+}
+
+/**
  * The configuration as getConfiguration() reports it: every field the caller
  * passed, the standard fields defaulted as in the WebRTC spec (which are also
  * the native defaults on iOS and Android), and fresh arrays, so no caller
  * shares the stored copy.
  */
-function snapshotConfiguration(
-    configuration: RTCConfiguration | undefined,
-    certificates = configuration?.certificates
-): RTCConfiguration {
+function snapshotConfiguration(configuration: RTCConfiguration | undefined): RTCConfiguration {
     const snapshot: RTCConfiguration = {
         ...configuration,
         bundlePolicy: configuration?.bundlePolicy ?? 'balanced',
@@ -102,8 +145,8 @@ function snapshotConfiguration(
         rtcpMuxPolicy: configuration?.rtcpMuxPolicy ?? 'require'
     };
 
-    if (certificates) {
-        snapshot.certificates = [ ...certificates ];
+    if (configuration?.certificates) {
+        snapshot.certificates = [ ...configuration.certificates ];
     } else {
         delete snapshot.certificates;
     }
@@ -164,51 +207,13 @@ export default class RTCPeerConnection extends EventTarget<RTCPeerConnectionEven
 
         this._pcId = nextPeerConnectionId++;
 
-        // Sanitizing replaces these with their ids, in place. getConfiguration()
-        // returns the caller's RTCCertificate objects.
-        const certificates = configuration?.certificates;
+        const normalized = normalizeConfiguration(configuration);
 
-        // Sanitize ICE servers.
-        if (configuration) {
-            const servers = configuration?.iceServers ?? [];
-
-            for (const server of servers) {
-                let urls = server.url || server.urls;
-
-                delete server.url;
-                delete server.urls;
-
-                if (!urls) {
-                    continue;
-                }
-
-                if (!Array.isArray(urls)) {
-                    urls = [ urls ];
-                }
-
-                // Native WebRTC does case sensitive parsing.
-                server.urls = urls.map(url => url.toLowerCase());
-            }
-
-            // Filter out bogus servers.
-            configuration.iceServers = servers.filter(s => s.urls);
-
-            // Sanitize certificates.
-            if (configuration.certificates) {
-                // @ts-ignore
-                configuration.certificates = configuration.certificates.map(cert => {
-                    return {
-                        certificateId: cert._id
-                    };
-                });
-            }
-        }
-
-        if (!WebRTCModule.peerConnectionInit(configuration, this._pcId)) {
+        if (!WebRTCModule.peerConnectionInit(toNativeConfiguration(normalized), this._pcId)) {
             throw new Error('Failed to initialize PeerConnection, check the native logs!');
         }
 
-        this._configuration = snapshotConfiguration(configuration, certificates);
+        this._configuration = snapshotConfiguration(normalized);
 
         this._transceivers = [];
         this._remoteStreams = new Map();
@@ -348,10 +353,17 @@ export default class RTCPeerConnection extends EventTarget<RTCPeerConnectionEven
     }
 
     setConfiguration(configuration): void {
-        WebRTCModule.peerConnectionSetConfiguration(configuration, this._pcId);
+        const normalized = normalizeConfiguration(configuration);
+
+        const nativeConfiguration = normalized && { ...normalized };
+
+        // Certificates can't be changed after construction, native would refuse the whole configuration.
+        delete nativeConfiguration?.certificates;
+
+        WebRTCModule.peerConnectionSetConfiguration(nativeConfiguration, this._pcId);
 
         // As in the spec, the new configuration replaces the whole previous one.
-        this._configuration = snapshotConfiguration(configuration);
+        this._configuration = snapshotConfiguration(normalized);
     }
 
     async setLocalDescription(sessionDescription?: RTCSessionDescription | RTCSessionDescriptionInit): Promise<void> {
