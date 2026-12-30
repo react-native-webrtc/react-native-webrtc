@@ -13,6 +13,7 @@ import android.os.Looper;
 
 import androidx.core.util.Consumer;
 
+import com.facebook.react.bridge.ActivityEventListener;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.BaseActivityEventListener;
 import com.facebook.react.bridge.Callback;
@@ -65,6 +66,11 @@ class GetUserMediaImpl {
 
     private final WebRTCModule webRTCModule;
 
+    private final ActivityEventListener activityEventListener;
+
+    // Set on the ThreadUtils executor when the module is invalidated; also read on the main thread.
+    private volatile boolean disposed = false;
+
     private Promise displayMediaPromise;
     private Intent mediaProjectionPermissionResultData;
     private boolean createConfigForDefaultDisplay = false;
@@ -74,11 +80,11 @@ class GetUserMediaImpl {
         this.webRTCModule = webRTCModule;
         this.reactContext = reactContext;
 
-        reactContext.addActivityEventListener(new BaseActivityEventListener() {
+        activityEventListener = new BaseActivityEventListener() {
             @Override
             public void onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
                 super.onActivityResult(activity, requestCode, resultCode, data);
-                if (requestCode == PERMISSION_REQUEST_CODE) {
+                if (requestCode == PERMISSION_REQUEST_CODE && !disposed) {
                     // Guard against a duplicate onActivityResult dispatch. Some hosts (e.g.
                     // react-native-navigation) forward the activity result to every registered
                     // ActivityEventListener more than once, so this callback can fire twice for a
@@ -105,6 +111,14 @@ class GetUserMediaImpl {
 
                     launchFuture
                         .whenCompleteAsync((value, error) -> {
+                            if (disposed) {
+                                // The module was invalidated while the service was starting.
+                                if (error == null) {
+                                    MediaProjectionService.abort(reactContext);
+                                }
+                                return;
+                            }
+
                             if (error != null) {
                                 Log.e(TAG, "Failed to start MediaProjection service", error);
                                 displayMediaPromise.reject("DOMException", "AbortError");
@@ -117,7 +131,8 @@ class GetUserMediaImpl {
                         }, ThreadUtils.getExecutor());
                 }
             }
-        });
+        };
+        reactContext.addActivityEventListener(activityEventListener);
     }
 
     private AudioTrack createAudioTrack(ReadableMap constraints) {
@@ -275,6 +290,24 @@ class GetUserMediaImpl {
         TrackPrivate track = tracks.remove(id);
         if (track != null) {
             track.dispose();
+        }
+    }
+
+    /**
+     * Releases the local tracks and abandons a pending getDisplayMedia() request: a permission result or a
+     * projection service start that arrives afterwards is ignored instead of creating a track on the disposed
+     * factory, and the service is stopped if it started.
+     */
+    void dispose() {
+        disposed = true;
+        reactContext.removeActivityEventListener(activityEventListener);
+
+        for (String id : new ArrayList<>(tracks.keySet())) {
+            try {
+                disposeTrack(id);
+            } catch (Exception e) {
+                Log.w(TAG, "dispose() failed to dispose track " + id, e);
+            }
         }
     }
 

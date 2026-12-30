@@ -39,7 +39,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 @ReactModule(name = "WebRTCModule")
 public class WebRTCModule extends ReactContextBaseJavaModule {
@@ -125,6 +128,116 @@ public class WebRTCModule extends ReactContextBaseJavaModule {
     @Override
     public String getName() {
         return "WebRTCModule";
+    }
+
+    /**
+     * Releases the native objects this module owns when the React host drops it, as on a JS reload.
+     * Otherwise the peer connections, the local tracks, and the PeerConnectionFactory, which owns the
+     * audio device module, outlive the reload, and the microphone keeps recording.
+     */
+    @Override
+    public void invalidate() {
+        super.invalidate();
+        Log.d(TAG, "invalidate()");
+
+        // Close the peer connections in one task and dispose everything in a second task queued behind
+        // it. PeerConnectionObserver callbacks queued before or during close() then run against closed,
+        // not disposed, peer connections; PeerConnection.Observer gets no calls after close() returns.
+        CompletableFuture<Void> teardown = new CompletableFuture<>();
+        ThreadUtils.runOnExecutor(() -> {
+            closePeerConnections();
+            ThreadUtils.runOnExecutor(() -> {
+                try {
+                    disposeNativeState();
+                } finally {
+                    teardown.complete(null);
+                }
+            });
+        });
+
+        try {
+            teardown.get(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            Log.w(TAG, "invalidate() interrupted while disposing native state", e);
+        } catch (ExecutionException | TimeoutException e) {
+            Log.w(TAG, "invalidate() could not finish disposing native state", e);
+        }
+    }
+
+    private void closePeerConnections() {
+        for (int i = 0; i < mPeerConnectionObservers.size(); i++) {
+            PeerConnectionObserver pco = mPeerConnectionObservers.valueAt(i);
+            if (pco == null || pco.getPeerConnection() == null) {
+                continue;
+            }
+            try {
+                pco.close();
+            } catch (Exception e) {
+                Log.w(TAG, "invalidate() failed to close a peer connection", e);
+            }
+        }
+    }
+
+    private void disposeNativeState() {
+        for (int i = 0; i < mPeerConnectionObservers.size(); i++) {
+            PeerConnectionObserver pco = mPeerConnectionObservers.valueAt(i);
+            if (pco == null || pco.getPeerConnection() == null) {
+                continue;
+            }
+            try {
+                pco.dispose();
+            } catch (Exception e) {
+                Log.w(TAG, "invalidate() failed to dispose a peer connection", e);
+            }
+        }
+        mPeerConnectionObservers.clear();
+
+        for (MediaStream stream : localStreams.values()) {
+            disposeLocalStream(stream);
+        }
+        localStreams.clear();
+
+        try {
+            getUserMediaImpl.dispose();
+        } catch (Exception e) {
+            Log.w(TAG, "invalidate() failed to dispose local tracks", e);
+        }
+
+        try {
+            if (mFactory != null) {
+                mFactory.dispose();
+                mFactory = null;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "invalidate() failed to dispose the PeerConnectionFactory", e);
+        }
+    }
+
+    private static void disposeLocalStream(MediaStream stream) {
+        // Detach the tracks first: MediaStream.dispose() would dispose them, and GetUserMediaImpl disposes
+        // them with their sources and capturers. A track released from JS is disposed but still listed in
+        // its stream; removeTrack() unlists it before throwing, so the stream can still be disposed.
+        for (AudioTrack track : new ArrayList<>(stream.audioTracks)) {
+            try {
+                stream.removeTrack(track);
+            } catch (IllegalStateException e) {
+                // The track was already disposed.
+            }
+        }
+        for (VideoTrack track : new ArrayList<>(stream.videoTracks)) {
+            try {
+                stream.removeTrack(track);
+            } catch (IllegalStateException e) {
+                // The track was already disposed.
+            }
+        }
+
+        try {
+            stream.dispose();
+        } catch (Exception e) {
+            Log.w(TAG, "invalidate() failed to dispose a local stream", e);
+        }
     }
 
     private PeerConnection getPeerConnection(int id) {
