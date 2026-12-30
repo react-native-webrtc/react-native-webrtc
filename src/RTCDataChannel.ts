@@ -217,7 +217,7 @@ export default class RTCDataChannel extends EventTarget<DataChannelEventMap> {
 
             this._bufferedAmount = ev.bufferedAmount;
 
-            if (this._bufferedAmount < this.bufferedAmountLowThreshold) {
+            if (this._bufferedAmount <= this.bufferedAmountLowThreshold) {
                 this.dispatchEvent(new RTCDataChannelEvent('bufferedamountlow', { channel: this }));
             }
         });

@@ -48,7 +48,10 @@ class DataChannelWrapper implements DataChannel.Observer {
     }
 
     @Override
-    public void onBufferedAmountChange(long amount) {
+    public void onBufferedAmountChange(long sentDataSize) {
+        // The argument is the number of bytes which were just sent, not what is left in the buffer.
+        long amount = mDataChannel.bufferedAmount();
+
         WritableMap params = Arguments.createMap();
         params.putString("reactTag", reactTag);
         params.putInt("peerConnectionId", peerConnectionId);
