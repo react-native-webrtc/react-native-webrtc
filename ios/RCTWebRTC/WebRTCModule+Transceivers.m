@@ -41,6 +41,7 @@ RCT_EXPORT_METHOD(senderReplaceTrack : (nonnull NSNumber *)objectID senderId : (
     if (peerConnection == nil) {
         RCTLogWarn(@"PeerConnection %@ not found in senderReplaceTrack()", objectID);
         reject(@"E_INVALID", @"Peer Connection is not initialized", nil);
+        return;
     }
 
     RTCRtpTransceiver *transceiver = nil;
@@ -53,12 +54,32 @@ RCT_EXPORT_METHOD(senderReplaceTrack : (nonnull NSNumber *)objectID senderId : (
 
     if (transceiver == nil) {
         RCTLogWarn(@"senderReplaceTrack() transceiver is null");
-        reject(@"E_INVALID", @"Could not get transceive", nil);
+        reject(@"E_INVALID", @"Could not get transceiver", nil);
+        return;
     }
 
     RTCRtpSender *sender = transceiver.sender;
-    RTCMediaStreamTrack *track = self.localTracks[trackId];
+    RTCMediaStreamTrack *track = nil;
+
+    if (trackId != nil) {
+        track = self.localTracks[trackId];
+
+        if (track == nil) {
+            RCTLogWarn(@"senderReplaceTrack() track is null");
+            reject(@"E_INVALID", @"Could not get track", nil);
+            return;
+        }
+    }
+
     [sender setTrack:track];
+
+    // The setter doesn't report errors. It fails when the kind of the track doesn't match, for example.
+    if (track != nil && ![sender.track.trackId isEqualToString:track.trackId]) {
+        RCTLogWarn(@"senderReplaceTrack() could not set track %@", trackId);
+        reject(@"E_INVALID", @"Could not replace track", nil);
+        return;
+    }
+
     resolve(@true);
 }
 
