@@ -152,8 +152,14 @@
 }
 
 - (void)insertReactSubview:(UIView *)subview atIndex:(NSInteger)atIndex {
+    // Keep track of the subview, so React Native can find it and remove it when it unmounts.
+    [super insertReactSubview:subview atIndex:atIndex];
     // All subviews are treated as fallback views
     [_pipController insertFallbackView:subview];
+}
+
+- (void)didUpdateReactSubviews {
+    // The default implementation would move the subviews out of the fallback view and into this one.
 }
 
 - (void)API_AVAILABLE(ios(15.0))setPIPOptions:(NSDictionary *)pipOptions {
